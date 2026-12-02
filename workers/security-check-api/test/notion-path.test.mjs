@@ -73,7 +73,7 @@ await t("a result with no Notion gap does not show the block, even with other ga
 
 await t("block copy: English, no em dash, no fixed price, no Fractional Notion Admin", async () => {
   const text = notionAccessBlock().callout.rich_text.map((x) => x.text.content).join("");
-  assert.ok(!/—/.test(text), "no em dash");
+  assert.ok(!text.includes(String.fromCharCode(0x2014)), "no em dash");
   assert.ok(!/\$|\d+\s*\/\s*month|per month/i.test(text), "no price");
   assert.ok(!/fractional/i.test(text), "no Fractional Notion Admin");
   assert.equal(notionAccessBlock().callout.rich_text.filter((x) => x.text.link).length, 2, "exactly two links: checklist and booking");
