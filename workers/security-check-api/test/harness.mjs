@@ -63,7 +63,7 @@ export async function confirmFromMail(env) {
   if (!m) return null; // no confirmation mail: a dry run, or a repeat inside the 24-hour limit
   const link = JSON.parse(m.body).text.match(/\/confirm\?t=([A-Za-z0-9_-]+)/)[1];
   const c = ctx();
-  const res = await worker.fetch(new Request("https://w.example/confirm?t=" + link), env, c);
+  const res = await worker.fetch(new Request("https://w.example/confirm", { method: "POST", body: new URLSearchParams({ t: link }), headers: { "Content-Type": "application/x-www-form-urlencoded" } }), env, c);
   await Promise.allSettled(c.w);
   return res.status;
 }

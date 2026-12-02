@@ -11,6 +11,7 @@ const submit = async (env, b) => { const c = ctx(); const res = await worker.fet
 const mails = () => calls.filter((c) => c.url === "https://api.resend.com/emails").map((c) => JSON.parse(c.body));
 const resultMails = () => mails().filter((m) => m.tags?.some((x) => x.value === "security_check_result"));
 const confirmMails = () => mails().filter((m) => m.tags?.some((x) => x.value === "security_check_confirm"));
+const postConfirm = (tok) => new Request("https://w.example/confirm", { method: "POST", body: new URLSearchParams({ t: tok }), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
 
 await t("GET / and GET /health return only {ok: true}", async () => {
   for (const p of ["/", "/health"]) {
@@ -54,9 +55,12 @@ await t("confirm link: bad token 400, valid click sends the result once, reuse 4
   const bad = await worker.fetch(new Request("https://w.example/confirm?t=short"), env, ctx());
   assert.equal(bad.status, 400);
   const link = confirmMails()[0].text.match(/\/confirm\?t=([A-Za-z0-9_-]+)/)[1];
-  const c1 = ctx(); const ok = await worker.fetch(new Request("https://w.example/confirm?t=" + link), env, c1); await Promise.allSettled(c1.w);
-  assert.equal(ok.status, 200); assert.equal(resultMails().length, 1, "result sent after the click");
-  const c2 = ctx(); const again = await worker.fetch(new Request("https://w.example/confirm?t=" + link), env, c2); await Promise.allSettled(c2.w);
+  const page = await worker.fetch(new Request("https://w.example/confirm?t=" + link), env, ctx());
+  assert.equal(page.status, 200); assert.match(await page.text(), /<form method="post" action="\/confirm">/, "GET shows the button");
+  assert.equal(resultMails().length, 0, "GET sends nothing and uses no token (link scanners)");
+  const c1 = ctx(); const ok = await worker.fetch(postConfirm(link), env, c1); await Promise.allSettled(c1.w);
+  assert.equal(ok.status, 200); assert.equal(resultMails().length, 1, "result sent after the POST");
+  const c2 = ctx(); const again = await worker.fetch(postConfirm(link), env, c2); await Promise.allSettled(c2.w);
   assert.equal(again.status, 404); assert.equal(resultMails().length, 1, "no second result email");
 });
 

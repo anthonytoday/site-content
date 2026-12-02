@@ -229,9 +229,21 @@ async function sendConfirmEmail(env, sub, t) {
   return resendSend(env, payload, "sc-confirm-" + sub.result_id);
 }
 function confirmPage(msg) { return "<!doctype html><meta charset=utf-8><meta name=robots content=noindex><title>Security check</title><p>" + msg + "</p>"; }
-async function handleConfirm(req, env, ctx, url) {
+// GET only shows the button. Mail scanners and link previews follow GET links, so the token is used only by the POST below.
+function confirmButtonPage(t) {
+  return "<!doctype html><meta charset=utf-8><meta name=robots content=noindex><title>Security check</title><div style=\"max-width:520px;margin:60px auto;font:16px/1.6 -apple-system,sans-serif;color:#051C2C;padding:0 20px\"><h2>Confirm your email</h2><p>Press the button to get your security check result by email.</p><form method=\"post\" action=\"/confirm\"><input type=\"hidden\" name=\"t\" value=\"" + t + "\"><button style=\"padding:10px 18px;font-size:15px\">Confirm my email</button></form></div>";
+}
+async function handleConfirmPage(env, url) {
   const h = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
   const t = url.searchParams.get("t") || "";
+  if (!/^[A-Za-z0-9_-]{32}$/.test(t)) return new Response(confirmPage("This link is not valid."), { status: 400, headers: h });
+  if (!(await env.SC.get("cf:" + t))) return new Response(confirmPage("This link has expired or was already used. Start a new check to get a fresh link."), { status: 404, headers: h });
+  return new Response(confirmButtonPage(t), { status: 200, headers: h });
+}
+async function handleConfirm(req, env, ctx) {
+  const h = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
+  const form = await req.formData().catch(() => null);
+  const t = String(form?.get("t") || "");
   if (!/^[A-Za-z0-9_-]{32}$/.test(t)) return new Response(confirmPage("This link is not valid."), { status: 400, headers: h });
   const rid = await env.SC.get("cf:" + t);
   if (!rid) return new Response(confirmPage("This link has expired or was already used. Start a new check to get a fresh link."), { status: 404, headers: h });
@@ -744,7 +756,8 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
     try {
       if (url.pathname === "/" || url.pathname === "/health") return json({ ok: true }, 200, h);
-      if (url.pathname === "/confirm" && req.method === "GET") return await handleConfirm(req, env, ctx, url);
+      if (url.pathname === "/confirm" && req.method === "GET") return await handleConfirmPage(env, url);
+      if (url.pathname === "/confirm" && req.method === "POST") return await handleConfirm(req, env, ctx);
       if (url.pathname === "/submit" && req.method === "POST") return await handleSubmit(req, env, ctx, h);
       if (url.pathname === "/industry" && req.method === "POST") return await handleIndustry(req, env, h);
       if (url.pathname === "/unsubscribe" && (req.method === "GET" || req.method === "POST")) return await handleUnsubscribe(req, env, url);
