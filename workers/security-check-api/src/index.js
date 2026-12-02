@@ -41,8 +41,7 @@ async function emailIndexGet(env, email) {
 function safeEq(a, b) { if (typeof a !== "string" || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 const isDry = (env) => env.DRY_RUN !== "0";
 // Real-client lock: with DRY_RUN=0 and LIVE_FOR != "all", only TEST_SEND_ALLOWLIST addresses run for real (Notion writes + Resend).
-// Every other address is held: it keeps its one Security Check Leads row in Notion, its result email is stored in KV (mail:, heldmail:)
-// and not sent, and no result page is created. The visitor gets no email; the internal admin alert still goes out. L0_CEO flips LIVE_FOR to "all" to go live.
+// While the lock is on, a held submit writes one Leads row and one internal admin alert; the visitor gets no email; the result email is held in KV (mail:, heldmail:). L0_CEO flips LIVE_FOR to "all" to go live.
 const allow = (env) => (env.TEST_SEND_ALLOWLIST || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
 const locked = (env) => env.LIVE_FOR !== "all";
 const liveFor = (env, email) => !isDry(env) && (!locked(env) || allow(env).includes(String(email || "").toLowerCase()));
