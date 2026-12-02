@@ -209,6 +209,9 @@ async function turnstileOk(env, token, ip) {
 
 // One-click confirmation: the address gets one email with a link. Results go out only after the link is clicked.
 const CONFIRM_TTL = 60 * 60 * 24; // 24 hours, single use
+// One confirmation email per address per 24 hours. The KV key is an HMAC of the address, so no plaintext address is stored.
+const CONFIRM_EMAIL_WINDOW_S = 60 * 60 * 24;
+async function confirmLimitKey(env, email) { return "cfl:" + b64u(await hmac(env.SIGNING_KEY, "cfl:" + String(email || "").trim().toLowerCase())); }
 async function issueConfirmToken(env, rid) {
   const b = new Uint8Array(24); crypto.getRandomValues(b);
   const t = b64u(b);
@@ -271,14 +274,23 @@ async function handleSubmit(req, env, ctx, h) {
   await env.SC.put("sub:" + sub.result_id, JSON.stringify(sub), { expirationTtl: 60 * 60 * 24 * 730 });
   await env.SC.put(await emailKey(env, sub.email), sub.result_id, { expirationTtl: EMAIL_INDEX_TTL });
   const L = await links(env, sub);
-  const confirmToken = await issueConfirmToken(env, sub.result_id);
-  try { await sendConfirmEmail(env, sub, confirmToken); } catch { return json({ ok: false, error: "confirm_send_failed" }, 502, h); }
+  if (sub.dry_run) {
+    // Not a live address (DRY_RUN, or not on TEST_SEND_ALLOWLIST): no confirmation email, so no link. The dry pipeline runs now and sends nothing.
+    await runSubmitPipeline(env, sub, r, L);
+  } else {
+    // Live address: at most one confirmation email per address per 24 hours. The limit key is written before the send.
+    const limitKey = await confirmLimitKey(env, sub.email);
+    if (!(await env.SC.get(limitKey))) {
+      await env.SC.put(limitKey, "1", { expirationTtl: CONFIRM_EMAIL_WINDOW_S });
+      try { await sendConfirmEmail(env, sub, await issueConfirmToken(env, sub.result_id)); }
+      catch { await env.SC.delete(limitKey); return json({ ok: false, error: "confirm_send_failed" }, 502, h); }
+    }
+  }
   const view = { total: r.total, level: r.level, levelName: r.levelName, domains: r.domains.map(({ id, name, score, level, levelName }) => ({ id, name, score, level, levelName })),
     flags: r.flags.map((f) => ({ label: f.label, q: "Q" + f.question.slice(1), headline: f.headline })), topRisks: r.topRisks.map((x) => ({ title: x.title, critical: x.critical })) };
   const out = { ok: true, resultId: sub.result_id, submissionId: sub.submission_id, result: view, resultUrl: L.result, fixlistUrl: L.fixlist, industryToken: await sign(env, "i:" + sub.result_id) };
   try { const w = await webResult(env, { ...sub }, "free"); out.resultHtml = renderFragment(w.title, w.blocks, w.extra); out.resultCss = scopedCss(); } catch (e) { out.resultHtmlError = String(e.message || e).slice(0, 200); }
-  out.held = sub.held; out.emailStatus = "awaiting_confirmation";
-  out.confirm_sent = true;
+  out.held = sub.held; out.emailStatus = sub.dry_run ? "preview" : "awaiting_confirmation";
   return json(out, 200, h);
 }
 
