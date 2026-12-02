@@ -3,15 +3,15 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import data from "../src/quiz-data.json" with { type: "json" };
-import { worker, baseEnv, ctx, t, results, eh, seed, post, session, SIGNING_KEY } from "./harness.mjs";
+import { worker, baseEnv, ctx, t, results, eh, seed, post, session, SIGNING_KEY, confirmFromMail } from "./harness.mjs";
 
 const LIVE = { DRY_RUN: "0", LIVE_FOR: "all", RESEND_API_KEY: "re_test_only", UNSUB_SHARED_SYNC: "0" };
 async function submit(env, email) {
-  const body = { name: "Jo", company: "Co", email, team_size: "5-10", role: "owner", plan: data.profile.plan[0].value, country: data.profile.country[0].value ?? data.profile.country[0], consent: true,
+  const body = { "cf-turnstile-response": "good",  name: "Jo", company: "Co", email, team_size: "5-10", role: "owner", plan: data.profile.plan[0].value, country: data.profile.country[0].value ?? data.profile.country[0], consent: true,
     answers: Object.fromEntries(data.questions.map((q) => [q.id, "B"])) };
   const c = ctx();
   const res = await worker.fetch(new Request("https://w.example/submit", { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json", Origin: "https://www.anthonytoday.com", "CF-Connecting-IP": "7.7.7." + Math.floor(Math.random() * 200) } }), env, c);
-  await Promise.allSettled(c.w); assert.equal(res.status, 200); return (await res.json()).resultId;
+  await Promise.allSettled(c.w); assert.equal(res.status, 200); const rid_ = (await res.json()).resultId; await confirmFromMail(env); return rid_;
 }
 const legacyRecord = (env, email, rid) => { env.SC.m.delete(eh(email)); env.SC.m.set("email:" + email, rid); };
 const b64u = (s) => Buffer.from(s).toString("base64url");
