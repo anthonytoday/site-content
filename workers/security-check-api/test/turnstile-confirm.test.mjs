@@ -60,4 +60,40 @@ await t("confirm link: bad token 400, valid click sends the result once, reuse 4
   assert.equal(again.status, 404); assert.equal(resultMails().length, 1, "no second result email");
 });
 
+const LIVE_ENV = { DRY_RUN: "0", LIVE_FOR: "all", RESEND_API_KEY: "re_test_only" };
+
+await t("one confirmation email per address per 24 hours: a repeat sends nothing, another address still gets one", async () => {
+  calls.length = 0; const env = baseEnv(LIVE_ENV);
+  await submit(env, body("limit@example.com", "good"));
+  assert.equal(confirmMails().length, 1, "first submit sends one confirmation email");
+  const again = await submit(env, body("limit@example.com", "good"));
+  assert.equal(again.status, 200); assert.equal((await again.json()).emailStatus, "awaiting_confirmation");
+  assert.equal(confirmMails().length, 1, "repeat within 24 hours sends no second confirmation email");
+  await submit(env, body("other@example.com", "good"));
+  assert.equal(confirmMails().length, 2, "a different address still gets its own confirmation email");
+});
+
+await t("the 24-hour limit key expires after 24 hours and holds no plaintext address", async () => {
+  calls.length = 0; const env = baseEnv(LIVE_ENV);
+  await submit(env, body("ttl@example.com", "good"));
+  const keys = [...env.SC.m.keys()].filter((k) => k.startsWith("cfl:"));
+  assert.equal(keys.length, 1, "one limit key per address");
+  const left = env.SC.exp.get(keys[0]) - Math.floor(Date.now() / 1000);
+  assert.ok(left > 86300 && left <= 86400, "expires in about 24 hours, got " + left + " s");
+  assert.ok(!keys[0].includes("ttl@example.com") && !String(env.SC.m.get(keys[0])).includes("ttl@example.com"), "limit key and value hold no plaintext address");
+});
+
+await t("not a live address: no email to the visitor, no confirmation mail and no limit key; an allowlisted address gets the confirmation email", async () => {
+  calls.length = 0;
+  const env = baseEnv({ DRY_RUN: "0", LIVE_FOR: "allowlist", TEST_SEND_ALLOWLIST: "admin@anthonytoday.com", RESEND_API_KEY: "re_test_only" });
+  const res = await submit(env, body("stranger@example.com", "good"));
+  assert.equal(res.status, 200); assert.equal((await res.json()).emailStatus, "preview");
+  const toVisitor = mails().filter((m) => [].concat(m.to || []).some((x) => String(x).includes("stranger@example.com")));
+  assert.equal(toVisitor.length, 0, "no email to the non-allowlisted visitor");
+  assert.equal(confirmMails().length, 0, "no confirmation mail to a non-allowlisted address");
+  assert.equal([...env.SC.m.keys()].some((k) => k.startsWith("cfl:")), false, "no limit key for a non-live address");
+  await submit(env, body("admin@anthonytoday.com", "good"));
+  assert.equal(confirmMails().length, 1, "the allowlisted address gets one confirmation email");
+});
+
 console.log(results.n + " passed");

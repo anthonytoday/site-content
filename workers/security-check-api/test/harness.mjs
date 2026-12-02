@@ -60,7 +60,7 @@ export const t = async (name, fn) => { try { await fn(); results.n++; console.lo
 // Clicks the one-click confirm link from the newest confirmation email (the email is the only place the token appears).
 export async function confirmFromMail(env) {
   const m = [...calls].reverse().find((c) => c.url === "https://api.resend.com/emails" && /"subject":"Confirm your email/.test(c.body));
-  if (!m) throw new Error("no confirmation email was sent");
+  if (!m) return null; // no confirmation mail: a dry run, or a repeat inside the 24-hour limit
   const link = JSON.parse(m.body).text.match(/\/confirm\?t=([A-Za-z0-9_-]+)/)[1];
   const c = ctx();
   const res = await worker.fetch(new Request("https://w.example/confirm?t=" + link), env, c);
