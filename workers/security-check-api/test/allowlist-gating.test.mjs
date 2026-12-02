@@ -13,7 +13,7 @@ const mailsTo = (addr) => mails().filter((m) => [].concat(m.to || []).some((x) =
 const notionCalls = () => calls.filter((c) => c.url.startsWith("https://api.notion.com/"));
 const GATED = { DRY_RUN: "0", LIVE_FOR: "allowlist", TEST_SEND_ALLOWLIST: "admin@anthonytoday.com", RESEND_API_KEY: "re_test_only", NOTION_TOKEN: "ntn_test_only", NOTION_RESULTS_PARENT_ID: "3fef028b623e8111a139e906174cab62", NOTION_CRM_DB_ID: "crm_test_only" };
 
-await t("gated: a non-allowlisted submit is preview only: no email to it, no confirmation, no limit key, only a Leads row in Notion", async () => {
+await t("gated: a non-allowlisted submit keeps one Leads row and holds its result email in KV; nothing goes to the visitor and no result page is made", async () => {
   calls.length = 0; const env = baseEnv(GATED);
   const res = await submit(env, body("stranger@example.com"));
   assert.equal(res.status, 200); const j = await res.json();
@@ -27,6 +27,11 @@ await t("gated: a non-allowlisted submit is preview only: no email to it, no con
   assert.match(leadWrites[0].body, /crm_test_only/, "the Leads row goes to the CRM database");
   assert.doesNotMatch(leadWrites[0].body, /3fef028b623e8111a139e906174cab62/, "no result page under the results parent");
   assert.equal(notionCalls().filter((c) => c.url !== "https://api.notion.com/v1/pages" && !/\/query$|\/databases\//.test(c.url)).length, 0, "no other Notion write");
+  // Chief of Staff spec (2 Dec): the result email is held in KV, not sent. The only Resend send is the internal admin alert.
+  assert.equal([...env.SC.m.keys()].filter((k) => k.startsWith("heldmail:")).length, 1, "result email held in KV (heldmail:)");
+  assert.equal([...env.SC.m.keys()].filter((k) => k.startsWith("mail:")).length, 1, "held result payload stored in KV (mail:)");
+  assert.equal(mails().length, 1, "zero Resend sends to the visitor; the single Resend send is the internal admin alert");
+  assert.equal(mailsTo("admin@anthonytoday.com").length, 1, "the single send goes to the admin address");
 });
 
 await t("gated: a confirm POST for a non-allowlisted visitor is refused (no token was issued), nothing is sent", async () => {
