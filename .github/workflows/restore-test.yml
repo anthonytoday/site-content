@@ -1,0 +1,78 @@
+name: Restore test (GitHub runner)
+
+# Test only. Builds the checked-out branch with Jekyll on a GitHub-hosted runner, then runs the
+# same checks as the daily backup's restore test: at least 13 sitemap routes, each present on
+# disk, and the built homepage title equal to the live one. Read-only: it never pushes, deploys
+# or sends anything.
+
+on:
+  push:
+    branches: ["restore-test/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Install Jekyll 4.4.1
+        run: gem install jekyll -v 4.4.1 --no-document
+
+      - name: Build the site
+        run: jekyll build --quiet --destination "$RUNNER_TEMP/site"
+
+      - name: Fetch the live homepage
+        run: curl -fsSL -m 30 https://www.anthonytoday.com/ -o "$RUNNER_TEMP/live.html"
+
+      - name: Restore checks
+        run: |
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import os, re, sys
+          tmp = sys.argv[1]
+          site = os.path.join(tmp, "site")
+          expect = 13
+          xml = open(os.path.join(site, "sitemap.xml"), encoding="utf-8").read()
+          locs = re.findall(r"<loc>([^<]+)</loc>", xml)
+          missing = []
+          for loc in locs:
+              path = re.sub(r"^https?://[^/]+", "", loc)
+              cand = [os.path.join(site, path.lstrip("/"), "index.html")]
+              if not path.endswith("/"):
+                  cand.append(os.path.join(site, path.lstrip("/")))
+              if not any(os.path.isfile(c) for c in cand):
+                  missing.append(path)
+          def title(html):
+              m = re.search(r"<title>([^<]*)</title>", html)
+              return m.group(1).strip() if m else ""
+          built = title(open(os.path.join(site, "index.html"), encoding="utf-8").read())
+          live = title(open(os.path.join(tmp, "live.html"), encoding="utf-8", errors="replace").read())
+          ok = len(locs) >= expect and not missing and bool(live) and built == live
+          lines = [
+              "GitHub runner restore test",
+              "branch " + os.environ.get("GITHUB_REF_NAME", ""),
+              f"sitemap routes {len(locs)} (minimum {expect})",
+              f"routes present {len(locs) - len(missing)}; missing {len(missing)}",
+          ]
+          lines += [f"MISSING {m}" for m in missing]
+          lines.append(f'title: built "{built}" live "{live}"')
+          lines.append("RESTORE_TEST " + ("PASS" if ok else "FAIL"))
+          open(os.path.join(tmp, "restore-test.txt"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          sys.exit(0 if ok else 1)
+          PY
+
+      - name: Upload the restore-test result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: restore-test
+          path: ${{ runner.temp }}/restore-test.txt
