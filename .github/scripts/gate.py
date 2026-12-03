@@ -149,7 +149,7 @@ else:
         if parts[0] == "redirects":
             continue  # agreed carve-out: the noindex /go/ stubs
         for line in text.splitlines():
-            if private_name.lower() in line.lower() and "linkedin.com/in/" not in line:
+            if private_name.lower() in line.lower():
                 failures.append("identity leak outside carve-outs: %s" % rel)
                 leaks += 1
                 break

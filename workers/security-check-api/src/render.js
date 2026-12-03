@@ -11,7 +11,7 @@ const rt = (arr) => (arr || []).map((x) => {
   return s;
 }).join("");
 // Tap targets (44px at 390): CTAs as navy buttons, contact/footer links as 44px inline-flex targets, other links get vertical padding.
-const CTA = /^\s*(Get the Fix List|Book Fix Session)\s*$/, TAPLINK = /^\s*(Website|www\.anthonytoday\.com|WhatsApp|Email|LinkedIn|Privacy policy|Contact)\s*$/;
+const CTA = /^\s*(Get the Fix List|Book Fix Session)\s*$/, TAPLINK = /^\s*(Website|www\.anthonytoday\.com|WhatsApp|Email|Privacy policy|Contact)\s*$/;
 const linkClass = (t) => (CTA.test(t) ? ' class="cta"' : TAPLINK.test(t) ? ' class="tl"' : "");
 const SR = '<span class="sr">Not included</span>';
 // Text with " · " separators (report meta line, "Talk to Anthony" bar): each part wraps as a unit and its separator

@@ -93,7 +93,8 @@ jobs:
 
       # PRIVATE_NAME is an optional repository secret. When set, the gate
       # asserts the private name appears nowhere outside the agreed
-      # carve-outs (the LinkedIn URL and the noindex /go/ redirect stubs).
+      # carve-outs (the noindex /go/ redirect stubs). The LinkedIn profile
+      # link was removed site-wide, so no other line is exempt.
       # The name itself is never written into the repo.
       - name: Run the gate
         env:
