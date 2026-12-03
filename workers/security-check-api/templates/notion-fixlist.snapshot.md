@@ -167,8 +167,8 @@ Items are ordered by impact, so the first ones close your biggest risk: \{\{risk
 <tr>
 <td>**Price**</td>
 <td>**\$39, already paid**</td>
-<td>**\$290**</td>
-<td>**\$1,490**, up to 25 people</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td>**Book**</td>

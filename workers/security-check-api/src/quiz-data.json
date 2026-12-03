@@ -1173,14 +1173,8 @@
       "price": "$39",
       "link": "https://cal.com/anthonytoday/qualification"
     },
-    "fix_session": {
-      "name": "Security Fix Session",
-      "price": "$290",
-      "link": "https://cal.com/anthonytoday/qualification"
-    },
     "hardening": {
       "name": "14-Day Foundation",
-      "price": "$1,490",
       "link": "https://cal.com/anthonytoday/qualification"
     },
     "caas": {
