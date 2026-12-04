@@ -40,8 +40,8 @@ async function emailIndexGet(env, email) {
 }
 function safeEq(a, b) { if (typeof a !== "string" || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 const isDry = (env) => env.DRY_RUN !== "0";
-// Real-client lock: with DRY_RUN=0 and LIVE_FOR != "all", only TEST_SEND_ALLOWLIST addresses run for real
-// (Notion writes + Resend); everyone else gets the dry-run pipeline. L0_CEO flips LIVE_FOR to "all" to go live.
+// Real-client lock: with DRY_RUN=0 and LIVE_FOR != "all", only TEST_SEND_ALLOWLIST addresses run for real (Notion writes + Resend).
+// While the lock is on, a held submit writes one Leads row and one internal admin alert; the visitor gets no email; the result email is held in KV (mail:, heldmail:). L0_CEO flips LIVE_FOR to "all" to go live.
 const allow = (env) => (env.TEST_SEND_ALLOWLIST || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
 const locked = (env) => env.LIVE_FOR !== "all";
 const liveFor = (env, email) => !isDry(env) && (!locked(env) || allow(env).includes(String(email || "").toLowerCase()));
@@ -195,12 +195,74 @@ async function templateBlocks(env, kind) {
 }
 
 // ---------- submit ----------
+// Turnstile: the page sends cf-turnstile-response. No token, no secret configured, or a failed siteverify means 403.
+async function turnstileOk(env, token, ip) {
+  if (!token || typeof token !== "string" || token.length > 2048 || !env.TURNSTILE_SECRET) return false;
+  const form = new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token });
+  if (ip && ip !== "0") form.set("remoteip", ip);
+  try {
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
+    const j = await r.json().catch(() => ({}));
+    return j.success === true;
+  } catch { return false; }
+}
+
+// One-click confirmation: the address gets one email with a link. Results go out only after the link is clicked.
+const CONFIRM_TTL = 60 * 60 * 24; // 24 hours, single use
+// One confirmation email per address per 24 hours. The KV key is an HMAC of the address, so no plaintext address is stored.
+const CONFIRM_EMAIL_WINDOW_S = 60 * 60 * 24;
+async function confirmLimitKey(env, email) { return "cfl:" + b64u(await hmac(env.SIGNING_KEY, "cfl:" + String(email || "").trim().toLowerCase())); }
+async function issueConfirmToken(env, rid) {
+  const b = new Uint8Array(24); crypto.getRandomValues(b);
+  const t = b64u(b);
+  await env.SC.put("cf:" + t, rid, { expirationTtl: CONFIRM_TTL });
+  return t;
+}
+async function sendConfirmEmail(env, sub, t) {
+  const link = env.PUBLIC_BASE + "/confirm?t=" + t;
+  const msg = {
+    subject: "Confirm your email to get your security check result",
+    text: "Confirm your email to get your security check result:\n\n" + link + "\n\nThe link works once and expires in 24 hours. If you did not ask for this, ignore this email.",
+    html: '<p>Confirm your email to get your security check result.</p><p><a href="' + link + '">Confirm my email</a></p><p>The link works once and expires in 24 hours. If you did not ask for this, ignore this email.</p>',
+  };
+  const payload = emailPayload(env, { to: sub.email, msg, flow: "security_check_confirm" });
+  return resendSend(env, payload, "sc-confirm-" + sub.result_id);
+}
+function confirmPage(msg) { return "<!doctype html><meta charset=utf-8><meta name=robots content=noindex><title>Security check</title><p>" + msg + "</p>"; }
+// GET only shows the button. Mail scanners and link previews follow GET links, so the token is used only by the POST below.
+function confirmButtonPage(t) {
+  return "<!doctype html><meta charset=utf-8><meta name=robots content=noindex><title>Security check</title><div style=\"max-width:520px;margin:60px auto;font:16px/1.6 -apple-system,sans-serif;color:#051C2C;padding:0 20px\"><h2>Confirm your email</h2><p>Press the button to get your security check result by email.</p><form method=\"post\" action=\"/confirm\"><input type=\"hidden\" name=\"t\" value=\"" + t + "\"><button style=\"padding:10px 18px;font-size:15px\">Confirm my email</button></form></div>";
+}
+async function handleConfirmPage(env, url) {
+  const h = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
+  const t = url.searchParams.get("t") || "";
+  if (!/^[A-Za-z0-9_-]{32}$/.test(t)) return new Response(confirmPage("This link is not valid."), { status: 400, headers: h });
+  if (!(await env.SC.get("cf:" + t))) return new Response(confirmPage("This link has expired or was already used. Start a new check to get a fresh link."), { status: 404, headers: h });
+  return new Response(confirmButtonPage(t), { status: 200, headers: h });
+}
+async function handleConfirm(req, env, ctx) {
+  const h = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
+  const form = await req.formData().catch(() => null);
+  const t = String(form?.get("t") || "");
+  if (!/^[A-Za-z0-9_-]{32}$/.test(t)) return new Response(confirmPage("This link is not valid."), { status: 400, headers: h });
+  const rid = await env.SC.get("cf:" + t);
+  if (!rid) return new Response(confirmPage("This link has expired or was already used. Start a new check to get a fresh link."), { status: 404, headers: h });
+  await env.SC.delete("cf:" + t); // single use
+  const sub = await env.SC.get("sub:" + rid, "json");
+  if (!sub) return new Response(confirmPage("This link is not valid."), { status: 404, headers: h });
+  if (!sub.confirmed) { sub.confirmed = true; sub.confirmed_at = nowIso(); await env.SC.put("sub:" + rid, JSON.stringify(sub), { expirationTtl: 60 * 60 * 24 * 730 }); }
+  const pipeline = runSubmitPipeline(env, sub, sub.result, await links(env, sub));
+  if (sub.dry_run) await pipeline; else ctx.waitUntil(pipeline);
+  return new Response(confirmPage("Confirmed. Your result is on its way to your inbox."), { status: 200, headers: h });
+}
+
 async function handleSubmit(req, env, ctx, h) {
   const len = Number(req.headers.get("Content-Length") || 0);
   if (len > 8000) return json({ ok: false, error: "too_large" }, 413, h);
   let body;
   try { body = JSON.parse(await req.text()); } catch { return json({ ok: false, error: "bad_json" }, 400, h); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "bad_json" }, 400, h);
+  if (!(await turnstileOk(env, body["cf-turnstile-response"], req.headers.get("CF-Connecting-IP") || ""))) return json({ ok: false, error: "turnstile_failed" }, 403, h);
   if (body.website) return json({ ok: true }, 200, h); // honeypot
   const ip = req.headers.get("CF-Connecting-IP") || "0";
   if (await rateLimited(env, "ip:" + ip, Number(env.RATE_PER_IP_HOUR || 20))) return json({ ok: false, error: "rate_limited" }, 429, h);
@@ -224,14 +286,23 @@ async function handleSubmit(req, env, ctx, h) {
   await env.SC.put("sub:" + sub.result_id, JSON.stringify(sub), { expirationTtl: 60 * 60 * 24 * 730 });
   await env.SC.put(await emailKey(env, sub.email), sub.result_id, { expirationTtl: EMAIL_INDEX_TTL });
   const L = await links(env, sub);
-  const pipeline = runSubmitPipeline(env, sub, r, L);
+  if (sub.dry_run) {
+    // Not a live address (DRY_RUN, or not on TEST_SEND_ALLOWLIST): no confirmation email, so no link. The dry pipeline runs now and sends nothing.
+    await runSubmitPipeline(env, sub, r, L);
+  } else {
+    // Live address: at most one confirmation email per address per 24 hours. The limit key is written before the send.
+    const limitKey = await confirmLimitKey(env, sub.email);
+    if (!(await env.SC.get(limitKey))) {
+      await env.SC.put(limitKey, "1", { expirationTtl: CONFIRM_EMAIL_WINDOW_S });
+      try { await sendConfirmEmail(env, sub, await issueConfirmToken(env, sub.result_id)); }
+      catch { await env.SC.delete(limitKey); return json({ ok: false, error: "confirm_send_failed" }, 502, h); }
+    }
+  }
   const view = { total: r.total, level: r.level, levelName: r.levelName, domains: r.domains.map(({ id, name, score, level, levelName }) => ({ id, name, score, level, levelName })),
     flags: r.flags.map((f) => ({ label: f.label, q: "Q" + f.question.slice(1), headline: f.headline })), topRisks: r.topRisks.map((x) => ({ title: x.title, critical: x.critical })) };
   const out = { ok: true, resultId: sub.result_id, submissionId: sub.submission_id, result: view, resultUrl: L.result, fixlistUrl: L.fixlist, industryToken: await sign(env, "i:" + sub.result_id) };
   try { const w = await webResult(env, { ...sub }, "free"); out.resultHtml = renderFragment(w.title, w.blocks, w.extra); out.resultCss = scopedCss(); } catch (e) { out.resultHtmlError = String(e.message || e).slice(0, 200); }
-  out.held = sub.held; out.emailStatus = !sub.consent ? "no_consent" : sub.held ? "held" : isDry(env) ? "preview" : "sending";
-  if (sub.dry_run || (testPhase(env) && liveFor(env, sub.email))) { out.dryRun = isDry(env); out.testLive = !sub.dry_run; out.log = await pipeline; out.previews = { resultPage: L.result, email: env.PUBLIC_BASE + "/preview/email?rid=" + sub.result_id + "&t=" + (await sign(env, "p:" + sub.result_id)) }; }
-  else ctx.waitUntil(pipeline);
+  out.held = sub.held; out.emailStatus = sub.dry_run ? "preview" : "awaiting_confirmation";
   return json(out, 200, h);
 }
 
@@ -684,7 +755,9 @@ export default {
     const h = cors(env, req);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
     try {
-      if (url.pathname === "/" || url.pathname === "/health") return json({ service: "security-check-api", version: data.version, dryRun: isDry(env), liveFor: isDry(env) ? "none" : locked(env) ? "allowlist" : "all", notion: !!env.NOTION_TOKEN, resend: !!env.RESEND_API_KEY, stripe: !!env.STRIPE_WEBHOOK_SECRET, leadsDb: !!env.NOTION_CRM_DB_ID });
+      if (url.pathname === "/" || url.pathname === "/health") return json({ ok: true }, 200, h);
+      if (url.pathname === "/confirm" && req.method === "GET") return await handleConfirmPage(env, url);
+      if (url.pathname === "/confirm" && req.method === "POST") return await handleConfirm(req, env, ctx);
       if (url.pathname === "/submit" && req.method === "POST") return await handleSubmit(req, env, ctx, h);
       if (url.pathname === "/industry" && req.method === "POST") return await handleIndustry(req, env, h);
       if (url.pathname === "/unsubscribe" && (req.method === "GET" || req.method === "POST")) return await handleUnsubscribe(req, env, url);

@@ -3,20 +3,20 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import data from "../src/quiz-data.json" with { type: "json" };
-import { worker, baseEnv, calls, ctx, t, results, SIGNING_KEY } from "./harness.mjs";
+import { worker, baseEnv, calls, ctx, t, results, SIGNING_KEY, confirmFromMail } from "./harness.mjs";
 
 const LIVE = { DRY_RUN: "0", LIVE_FOR: "all", RESEND_API_KEY: "re_test_only" };
 // MINT-01: a u1 link only goes into an email when UNSUB_BASE is an https non-workers.dev host (custom domain). Tests of the Worker's
 // u1 endpoint set one; without it the fallback email is mailto-only (see the MINT-01 tests at the end).
 const U1 = { UNSUB_BASE: "https://unsub.example/unsubscribe" };
 async function submit(env, email, consent = true) {
-  const body = { name: "Jo", company: "Co", email, team_size: "5-10", role: "owner", plan: data.profile.plan[0].value, country: data.profile.country[0].value ?? data.profile.country[0], consent,
+  const body = { "cf-turnstile-response": "good",  name: "Jo", company: "Co", email, team_size: "5-10", role: "owner", plan: data.profile.plan[0].value, country: data.profile.country[0].value ?? data.profile.country[0], consent,
     answers: Object.fromEntries(data.questions.map((q) => [q.id, "B"])) };
   const c = ctx();
   const res = await worker.fetch(new Request("https://w.example/submit", { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json", Origin: "https://www.anthonytoday.com", "CF-Connecting-IP": "9.9.9." + Math.floor(Math.random() * 200) } }), env, c);
   await Promise.allSettled(c.w);
   assert.equal(res.status, 200);
-  return (await res.json()).resultId;
+  const rid_ = (await res.json()).resultId; await confirmFromMail(env); return rid_;
 }
 const sentResultEmail = () => calls.map((c) => c.url === "https://api.resend.com/emails" && JSON.parse(c.body)).find((p) => p && p.headers && p.headers["List-Unsubscribe"]);
 const unsubFrom = (p) => p.headers["List-Unsubscribe"].match(/<(https:[^>]+)>/)[1];

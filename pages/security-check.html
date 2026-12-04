@@ -121,6 +121,7 @@ no_offer_popup: true
         </div>
         <input type="text" name="sc_hp_x" id="f-website" style="position:absolute;left:-9999px;opacity:0;height:0;width:0" tabindex="-1" autocomplete="off" aria-label="Leave this field empty">
         <p class="err" id="e-gate" role="alert"></p>
+        <div class="cf-turnstile" data-sitekey="0x4AAAAAAGfRQfQqR66bDANm" data-theme="light"></div>
         <div class="navrow"><button type="button" class="back" id="b-gate-back">&larr; {{ ui["q.back_button"] }}</button><button type="submit" class="submit" id="b-submit">{{ ui["gate.submit_button"] }} &rarr;</button></div>
         <p class="privacy">{{ ui["ui.privacy_note"] }} <a href="/privacy/" style="color:inherit">Privacy policy</a>.</p>
       </form>
@@ -133,6 +134,7 @@ no_offer_popup: true
   </div>
 </div>
 {% include site-footer.html %}
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <script>
 (function () {
   var API = {{ site.security_check_api | jsonify }};
@@ -292,12 +294,14 @@ no_offer_popup: true
     state.email = email;
     var btn = $("b-submit"); btn.disabled = true; btn.textContent = UI["result.loading"];
     var body = { team_size: $("f-team").value, role: $("f-role").value, plan: $("f-plan").value || "not_sure", name: name, email: email, company: company,
-      country: country, consent: true, source: source, website: $("f-website").value, answers: {} };
+      country: country, consent: true, source: source, website: $("f-website").value, answers: {},
+      "cf-turnstile-response": (document.querySelector('[name="cf-turnstile-response"]') || {}).value || "" };
     qscreens.forEach(function (s) { var q = s.getAttribute("data-q"); body.answers[q] = state.answers[q]; });
     fetch(API + "/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
       .then(function (res) { return res.json().then(function (j) { return { status: res.status, j: j }; }); })
       .then(function (x) {
         btn.disabled = false; btn.textContent = UI["gate.submit_button"] + " \u2192";
+        if (!x.j.ok && x.status === 403 && window.turnstile) window.turnstile.reset();
         if (!x.j.ok) { serverError(x); return; }
         if (!x.j.result) { err.textContent = UI["err.server"]; return; }
         renderResult(x.j); show("s-result");
