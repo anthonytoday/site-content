@@ -827,12 +827,8 @@ offers:
   fixlist:
     name: Fix List
     price: "$39"
-  fix_session:
-    name: Security Fix Session
-    price: "$290"
   hardening:
     name: 14-Day Foundation
-    price: "$1,490"
   caas:
     name: Notion Consulting as a Service
     price: "$990/mo"

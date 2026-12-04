@@ -170,42 +170,6 @@
 },
 "plain_text": "Email",
 "href": "mailto:admin@anthonytoday.com"
-},
-{
-"type": "text",
-"text": {
-"content": " · ",
-"link": null
-},
-"annotations": {
-"bold": false,
-"italic": false,
-"strikethrough": false,
-"underline": false,
-"code": false,
-"color": "default"
-},
-"plain_text": " · ",
-"href": null
-},
-{
-"type": "text",
-"text": {
-"content": "LinkedIn",
-"link": {
-"url": "https://www.linkedin.com/in/anthony-kieffer/"
-}
-},
-"annotations": {
-"bold": false,
-"italic": false,
-"strikethrough": false,
-"underline": false,
-"code": false,
-"color": "default"
-},
-"plain_text": "LinkedIn",
-"href": "https://www.linkedin.com/in/anthony-kieffer/"
 }
 ],
 "icon": {
@@ -3299,61 +3263,8 @@
 "href": null
 }
 ],
-[
-{
-"type": "text",
-"text": {
-"content": "$290",
-"link": null
-},
-"annotations": {
-"bold": true,
-"italic": false,
-"strikethrough": false,
-"underline": false,
-"code": false,
-"color": "default"
-},
-"plain_text": "$290",
-"href": null
-}
-],
-[
-{
-"type": "text",
-"text": {
-"content": "$1,490",
-"link": null
-},
-"annotations": {
-"bold": true,
-"italic": false,
-"strikethrough": false,
-"underline": false,
-"code": false,
-"color": "default"
-},
-"plain_text": "$1,490",
-"href": null
-},
-{
-"type": "text",
-"text": {
-"content": ", up to 25 people",
-"link": null
-},
-"annotations": {
-"bold": false,
-"italic": false,
-"strikethrough": false,
-"underline": false,
-"code": false,
-"color": "default"
-},
-"plain_text": ", up to 25 people",
-"href": null
-}
-]
+[],
+[]
 ]
 }
 },

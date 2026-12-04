@@ -11,7 +11,7 @@ Here is the result of "fetch" for the Page with URL https://app.notion.com/p/3fe
 <content>
 <span color="gray">**FIX LIST REPORT**</span><span color="gray"> · Notion Workspace Security Check · Prepared for \{\{#if company\}\}\{\{company\}\}\{\{else\}\}your workspace\{\{/if\}\} · \{\{report_date\}\}</span>
 <callout icon="💬" color="gray_bg">
-	**Talk to Anthony:** [Website](https://www.anthonytoday.com) · [WhatsApp](https://wa.me/33695845150) · [Email](mailto:admin@anthonytoday.com) · [LinkedIn](https://www.linkedin.com/in/anthony-kieffer/)
+	**Talk to Anthony:** [Website](https://www.anthonytoday.com) · [WhatsApp](https://wa.me/33695845150) · [Email](mailto:admin@anthonytoday.com)
 </callout>
 ---
 ## Executive Summary
@@ -167,8 +167,8 @@ Items are ordered by impact, so the first ones close your biggest risk: \{\{risk
 <tr>
 <td>**Price**</td>
 <td>**\$39, already paid**</td>
-<td>**\$290**</td>
-<td>**\$1,490**, up to 25 people</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td>**Book**</td>
