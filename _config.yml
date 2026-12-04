@@ -8,7 +8,6 @@ author:
 social:
   name: "Anthony Today"
   links:
-    - https://www.linkedin.com/in/anthony-kieffer/
     - https://www.notion.com/@anthonytoday
 exclude:
   - README.md
