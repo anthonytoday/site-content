@@ -39,8 +39,19 @@ export async function resendSend(env, body, idem) {
   return j.id;
 }
 
+// The "Client email:" line states what the resend_result_email step did, read from its entry in the pipeline log.
+export function clientEmailOutcome(entry) {
+  if (!entry) return "not run";
+  if (entry.ok === false) return "failed: " + (entry.error || "unknown error");
+  if (entry.held) return "held (real-client lock)";
+  if (entry.skipped) return "skipped: " + entry.skipped;
+  if (entry.dry) return "dry run, nothing sent";
+  if ("resendId" in entry) return "sent";
+  return "no outcome recorded";
+}
+
 // Internal notification to admin@ (separate plain email, never a bcc of the client email: no client unsubscribe link, no List-Unsubscribe).
-export function internalPayload(env, { kind, sub, r, L, held, doNotEmail, leadUrl }) {
+export function internalPayload(env, { kind, sub, r, L, doNotEmail, leadUrl, clientEmail }) {
   const test = /@anthonytoday\.com$/i.test(sub.email) ? "[TEST] " : "";
   const subject = test + (kind === "fixlist"
     ? "[Security Check] Fix List purchased: " + sub.company + " | " + r.total + "/100"
@@ -49,7 +60,7 @@ export function internalPayload(env, { kind, sub, r, L, held, doNotEmail, leadUr
     "Name: " + sub.name, "Email: " + sub.email, "Company: " + sub.company, "Country: " + (sub.country || "n/a"),
     "Team size: " + (sub.team_size_label || sub.team_size), "Plan: " + (sub.plan_label || sub.plan), "Score: " + r.total + "/100, Level " + r.level + " " + r.levelName,
     "Critical flags: " + (r.flags.length ? r.flags.map((f) => f.label).join(", ") : "none"),
-    "Client email: " + (held ? "held (real-client lock)" : kind === "fixlist" ? "Fix List email sent" : "result email sent"),
+    "Client email: " + (kind === "fixlist" ? "Fix List email sent" : clientEmail || "no outcome recorded"),
     "Do Not Email: " + (doNotEmail ? "yes" : "no"), "Leads row: " + (leadUrl || "n/a"), "Result (/r/): " + L.result,
   ];
   if (kind === "fixlist") lines.push("Fix List (/f/): " + L.fixlist_page, "Stripe session: " + (sub.stripe_session || "n/a"));

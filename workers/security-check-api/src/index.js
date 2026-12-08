@@ -7,7 +7,7 @@ import fixSnapshot from "../templates/notion-fixlist.blocks.json";
 import { score } from "./scoring.js";
 import { validateSubmission, esc } from "./validate.js";
 import { computeTokens } from "./tokens.js";
-import { buildResultEmail, buildFixlistEmail, resendSuppressed, resendSuppress, emailPayload, resendSend, internalPayload } from "./email.js";
+import { buildResultEmail, buildFixlistEmail, resendSuppressed, resendSuppress, emailPayload, resendSend, internalPayload, clientEmailOutcome } from "./email.js";
 import { Notion, leadProperties, paidProperties } from "./notion.js";
 import { readTree, transform, writeTree, actionRows, withFooter } from "./notion-tpl.js";
 import { renderPage, renderBlocks, renderActionPlan, renderFragment, scopedCss } from "./render.js";
@@ -247,6 +247,11 @@ async function handleConfirm(req, env, ctx) {
   if (!/^[A-Za-z0-9_-]{32}$/.test(t)) return new Response(confirmPage("This link is not valid."), { status: 400, headers: h });
   const rid = await env.SC.get("cf:" + t);
   if (!rid) return new Response(confirmPage("This link has expired or was already used. Start a new check to get a fresh link."), { status: 404, headers: h });
+  // Claim before the pipeline: only the request that wins the claim runs the Notion steps. KV has no compare-and-set, so this is a read
+  // then a write. A write is visible at once in the location that made it; other locations can lag up to 60 seconds (Cloudflare KV docs).
+  const claimKey = "cfc:" + t;
+  const claimWon = !(await env.SC.get(claimKey));
+  if (claimWon) await env.SC.put(claimKey, rid, { expirationTtl: 60 * 60 * 24 });
   await env.SC.delete("cf:" + t); // single use
   const sub = await env.SC.get("sub:" + rid, "json");
   if (!sub) return new Response(confirmPage("This link is not valid."), { status: 404, headers: h });
@@ -254,7 +259,7 @@ async function handleConfirm(req, env, ctx) {
   // Keys are per token. Two fast POSTs with one token can both pass the KV read above; Resend then sees the same key and the same body,
   // and returns the first response without a second send (24 h). A concurrent duplicate gets 409 and sends nothing.
   const keys = { result: "confirm-result-" + t, alert: "confirm-alert-" + t };
-  const pipeline = runSubmitPipeline(env, sub, sub.result, await links(env, sub), keys);
+  const pipeline = runSubmitPipeline(env, sub, sub.result, await links(env, sub), keys, claimWon);
   if (sub.dry_run) await pipeline; else ctx.waitUntil(pipeline);
   return new Response(confirmPage("Confirmed. Your result is on its way to your inbox."), { status: 200, headers: h });
 }
@@ -310,17 +315,19 @@ async function handleSubmit(req, env, ctx, h) {
 }
 
 // Internal notification to admin@ (free result incl. held, and every Fix List purchase). Never blocks the client flow.
-async function notifyInternal(env, kind, sub, r, L, idem) {
+async function notifyInternal(env, kind, sub, r, L, idem, clientEmail) {
   if (isDry(env) || !env.RESEND_API_KEY) return { dry: true };
   if (env.INTERNAL_NOTIFY === "off") return { skipped: "INTERNAL_NOTIFY=off (test runs)" };
   const leadUrl = sub.lead_page_id ? "https://www.notion.so/" + sub.lead_page_id.replace(/-/g, "") : null;
   const lab = (list, v) => (list.find((o) => o.value === v) || {}).label || v;
   sub = { ...sub, team_size_label: lab(data.profile.team_size, sub.team_size), plan_label: lab(data.profile.plan, sub.plan) };
-  const payload = internalPayload(env, { kind, sub, r, L, held: !!sub.held, doNotEmail: !!sub.edu || !!sub.unsubscribed, leadUrl });
+  const payload = internalPayload(env, { kind, sub, r, L, doNotEmail: !!sub.edu || !!sub.unsubscribed, leadUrl, clientEmail });
   const id = await resendSend(env, payload, idem);
   return { resendId: id, subject: payload.subject, tags: payload.tags };
 }
-async function runSubmitPipeline(env, sub, r, L, keys = { result: "sc-result-" + sub.result_id, alert: "sc-int-result-" + sub.result_id }) {
+// claimWon: false when another confirm request already claimed this token. That request runs the Notion steps and the admin alert;
+// this one still runs the result email, which Resend dedupes on the per-token key.
+async function runSubmitPipeline(env, sub, r, L, keys = { result: "sc-result-" + sub.result_id, alert: "sc-int-result-" + sub.result_id }, claimWon = true) {
   const log = [];
   const dry = sub.dry_run;
   const step = async (name, fn) => { try { const res = await fn(); log.push({ step: name, ok: true, ...(res || {}) }); return res; } catch (e) { log.push({ step: name, ok: false, error: String(e.message || e).slice(0, 300) }); return null; } };
@@ -330,6 +337,7 @@ async function runSubmitPipeline(env, sub, r, L, keys = { result: "sc-result-" +
   let notionUrl = null;
   // 1. Free Result page in Notion (internal copy in the one-pager; the client opens the Worker-rendered link, see report).
   await step("notion_free_result_page", async () => {
+    if (!claimWon) return { skipped: "another confirm request holds the claim" };
     const tpl = await templateBlocks(env, "free");
     const blocks = withFooter(transform(tpl.blocks, T));
     if (dry || !notion) return { dry: true, template: tpl.source, blocks: blocks.length, parent: env.NOTION_RESULTS_PARENT_ID || "(unset)" };
@@ -341,6 +349,7 @@ async function runSubmitPipeline(env, sub, r, L, keys = { result: "sc-result-" +
   });
   // 2. Lead upsert in Security Check Leads (only DB this Worker writes).
   await step("notion_leads_upsert", async () => {
+    if (!claimWon) return { skipped: "another confirm request holds the claim" };
     const props = leadProperties(data, sub, r, notionUrl || L.result);
     if ((dry && !sub.held) || !notion || !env.NOTION_CRM_DB_ID) return { dry: true, db: env.NOTION_CRM_DB_ID ? "set" : "(unset)", properties: Object.fromEntries(Object.entries(props).map(([k, v]) => [k, v.select ? v.select && v.select.name : v.status ? v.status.name : v.multi_select ? v.multi_select.map((x) => x.name) : v.checkbox !== undefined ? v.checkbox : v.number !== undefined ? v.number : v.email || v.url || (v.title || v.rich_text || [])[0]?.text.content])) };
     const res = await notion.upsertLead(env.NOTION_CRM_DB_ID, sub.email, props);
@@ -379,7 +388,10 @@ async function runSubmitPipeline(env, sub, r, L, keys = { result: "sc-result-" +
     sub.score_email_sent = true; sub.resend_result_id = id;
     return { resendId: id, suppressionCheck: sup === null ? "unavailable (key lacks suppression read)" : "not suppressed", tags: payload.tags, headers: Object.keys(payload.headers || {}) };
   });
-  await step("internal_notify", () => notifyInternal(env, "result", sub, r, L, keys.alert));
+  // The alert reports the real outcome of the result email step (sent, skipped with its reason, held, or failed with the error).
+  await step("internal_notify", () => (claimWon
+    ? notifyInternal(env, "result", sub, r, L, keys.alert, clientEmailOutcome(log.find((l) => l.step === "resend_result_email")))
+    : { skipped: "another confirm request holds the claim (it sends the admin alert)" }));
   await env.SC.put("sub:" + sub.result_id, JSON.stringify({ ...sub, log }), { expirationTtl: 60 * 60 * 24 * 730 });
   return log;
 }
