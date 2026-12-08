@@ -207,7 +207,9 @@ no_offer_popup: true
 
   // Email note, held line (only while the real-client lock holds this address) and the dry-run notice.
   function resultExtras(d, card) {
-    if (state.email && !d.held && d.emailStatus !== "preview") card.appendChild(el("p", null, UI["result.ready_email_note"].replace(/\{\{work_email\}\}/, state.email)));
+    // After a live submit the result waits for the one-click link: say so, with the address filled in.
+    var emailNoteKey = d.emailStatus === "awaiting_confirmation" ? "result.check_inbox" : "result.ready_email_note";
+    if (state.email && !d.held && d.emailStatus !== "preview") card.appendChild(el("p", null, UI[emailNoteKey].replace(/\{\{work_email\}\}/, state.email)));
     // Only while the real-client lock holds this address (Worker sets held=false once LIVE_FOR="all").
     if (d.held === true) card.appendChild(el("p", "disc", "Your result is shown above. Keep this page open or save it, as your email copy is not sent yet."));
     if (d.dryRun) { var n = el("p", "disc", "Preview mode: nothing was sent or stored outside the test Worker. "); var pe = el("a", null, "See the email that would be sent"); pe.href = d.previews.email; pe.target = "_blank"; n.appendChild(pe); card.appendChild(n); }

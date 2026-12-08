@@ -251,7 +251,10 @@ async function handleConfirm(req, env, ctx) {
   const sub = await env.SC.get("sub:" + rid, "json");
   if (!sub) return new Response(confirmPage("This link is not valid."), { status: 404, headers: h });
   if (!sub.confirmed) { sub.confirmed = true; sub.confirmed_at = nowIso(); await env.SC.put("sub:" + rid, JSON.stringify(sub), { expirationTtl: 60 * 60 * 24 * 730 }); }
-  const pipeline = runSubmitPipeline(env, sub, sub.result, await links(env, sub));
+  // Keys are per token. Two fast POSTs with one token can both pass the KV read above; Resend then sees the same key and the same body,
+  // and returns the first response without a second send (24 h). A concurrent duplicate gets 409 and sends nothing.
+  const keys = { result: "confirm-result-" + t, alert: "confirm-alert-" + t };
+  const pipeline = runSubmitPipeline(env, sub, sub.result, await links(env, sub), keys);
   if (sub.dry_run) await pipeline; else ctx.waitUntil(pipeline);
   return new Response(confirmPage("Confirmed. Your result is on its way to your inbox."), { status: 200, headers: h });
 }
@@ -317,7 +320,7 @@ async function notifyInternal(env, kind, sub, r, L, idem) {
   const id = await resendSend(env, payload, idem);
   return { resendId: id, subject: payload.subject, tags: payload.tags };
 }
-async function runSubmitPipeline(env, sub, r, L) {
+async function runSubmitPipeline(env, sub, r, L, keys = { result: "sc-result-" + sub.result_id, alert: "sc-int-result-" + sub.result_id }) {
   const log = [];
   const dry = sub.dry_run;
   const step = async (name, fn) => { try { const res = await fn(); log.push({ step: name, ok: true, ...(res || {}) }); return res; } catch (e) { log.push({ step: name, ok: false, error: String(e.message || e).slice(0, 300) }); return null; } };
@@ -372,11 +375,11 @@ async function runSubmitPipeline(env, sub, r, L) {
     if (await env.SC.get("unsub:" + sub.email)) return { skipped: "unsubscribed (worker record)" };
     const sup = await resendSuppressed(env.RESEND_API_KEY, sub.email);
     if (sup) return { skipped: "resend suppression" };
-    const id = await resendSend(env, payload, "sc-result-" + sub.result_id);
+    const id = await resendSend(env, payload, keys.result);
     sub.score_email_sent = true; sub.resend_result_id = id;
     return { resendId: id, suppressionCheck: sup === null ? "unavailable (key lacks suppression read)" : "not suppressed", tags: payload.tags, headers: Object.keys(payload.headers || {}) };
   });
-  await step("internal_notify", () => notifyInternal(env, "result", sub, r, L, "sc-int-result-" + sub.result_id));
+  await step("internal_notify", () => notifyInternal(env, "result", sub, r, L, keys.alert));
   await env.SC.put("sub:" + sub.result_id, JSON.stringify({ ...sub, log }), { expirationTtl: 60 * 60 * 24 * 730 });
   return log;
 }
