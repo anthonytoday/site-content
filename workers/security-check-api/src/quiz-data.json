@@ -1688,6 +1688,7 @@
     "err.button_retry": "Try Again",
     "result.loading": "Scoring your answers and building your result...",
     "result.ready_email_note": "A copy is on its way to {{work_email}}.",
+    "result.check_inbox": "Check your inbox: we sent a link to {{work_email}}. Click it within 24 hours to get your result by email.",
     "thanks.fixlist": "Your Fix List is on its way to your inbox.",
     "thanks.fixlist_sub": "It includes your top 3 risks and a ready action plan in Notion."
   },
