@@ -9,6 +9,7 @@ import { validateSubmission, esc } from "./validate.js";
 import { computeTokens } from "./tokens.js";
 import { buildResultEmail, buildFixlistEmail, resendSuppressed, resendSuppress, emailPayload, resendSend, internalPayload, clientEmailOutcome } from "./email.js";
 import { Notion, leadProperties, paidProperties } from "./notion.js";
+import { BUILD_SHA } from "./build-info.js";
 import { readTree, transform, writeTree, actionRows, withFooter } from "./notion-tpl.js";
 import { renderPage, renderBlocks, renderActionPlan, renderFragment, scopedCss } from "./render.js";
 import { fmtDate, fmtRange } from "./tokens.js";
@@ -770,7 +771,8 @@ export default {
     const h = cors(env, req);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
     try {
-      if (url.pathname === "/" || url.pathname === "/health") return json({ ok: true }, 200, h);
+      if (url.pathname === "/") return json({ ok: true }, 200, h);
+      if (url.pathname === "/health") return json({ ok: true, sha: BUILD_SHA }, 200, h); // deploy check: the commit this version was built from
       if (url.pathname === "/confirm" && req.method === "GET") return await handleConfirmPage(env, url);
       if (url.pathname === "/confirm" && req.method === "POST") return await handleConfirm(req, env, ctx);
       if (url.pathname === "/submit" && req.method === "POST") return await handleSubmit(req, env, ctx, h);
