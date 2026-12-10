@@ -13,11 +13,11 @@ const resultMails = () => mails().filter((m) => m.tags?.some((x) => x.value === 
 const confirmMails = () => mails().filter((m) => m.tags?.some((x) => x.value === "security_check_confirm"));
 const postConfirm = (tok) => new Request("https://w.example/confirm", { method: "POST", body: new URLSearchParams({ t: tok }), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
 
-await t("GET / and GET /health return only {ok: true}", async () => {
-  for (const p of ["/", "/health"]) {
-    const res = await worker.fetch(new Request("https://w.example" + p), baseEnv(), ctx());
-    assert.equal(res.status, 200); assert.deepEqual(await res.json(), { ok: true }, p);
-  }
+await t("GET / returns only {ok: true}; GET /health adds only the build commit", async () => {
+  const root = await worker.fetch(new Request("https://w.example/"), baseEnv(), ctx());
+  assert.equal(root.status, 200); assert.deepEqual(await root.json(), { ok: true });
+  const health = await worker.fetch(new Request("https://w.example/health"), baseEnv(), ctx());
+  assert.equal(health.status, 200); assert.deepEqual(await health.json(), { ok: true, sha: "unknown" });
 });
 
 await t("/submit without a Turnstile token is 403 and sends nothing", async () => {

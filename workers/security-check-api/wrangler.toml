@@ -4,6 +4,10 @@ main = "src/index.js"
 compatibility_date = "2026-10-01"
 workers_dev = true
 
+# Writes the build-time commit SHA (WORKERS_CI_COMMIT_SHA) into src/build-info.js before bundling; GET /health shows it.
+[build]
+command = "node scripts/write-build-info.mjs"
+
 [[rules]]
 type = "Text"
 globs = ["**/*.html", "**/*.txt"]
