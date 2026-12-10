@@ -5,14 +5,15 @@ For every built HTML page that carries <meta http-equiv="Content-Security-Policy
 and <style> body must have its sha256 listed in script-src / style-src, and every hash listed must belong
 to an inline block (no stale pins). A page can carry more than one meta CSP (0057: the site-wide policy from
 _data/csp.yml comes first, then the page's own pinned policy); the browser enforces all of them, so every
-one is checked, not just the first. Pages without 'unsafe-inline' in style-src must have no style="" attributes
-in the static HTML.
+one is checked, not just the first. Pages without 'unsafe-inline' in style-src must pin every style="" attribute
+value with 'unsafe-hashes' (A6), or have none.
 
 Usage: python3 .github/scripts/check-csp-hash.py [site_dir] [page.html ...]
 Exits 2 on an unexpected argument (anything that is not a built .html page under site_dir) and 1 when
 0 meta-CSP pages are found, so a wrong invocation can never pass silently.
 """
 import base64
+import html
 import hashlib
 import os
 import re
@@ -38,6 +39,7 @@ def usage_error(msg):
     print("csp-hash: usage: check-csp-hash.py [site_dir] [page.html ...] (pages relative to site_dir)", file=sys.stderr)
     sys.exit(2)
 META_RE = re.compile(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)"', re.I)
+STYLE_ATTR_RE = re.compile(r"""\sstyle=(?:"([^"]*)"|'([^']*)')""")
 BLOCK_RE = re.compile(r"<(script|style)\b([^>]*)>(.*?)</\1>", re.I | re.S)
 
 
@@ -113,8 +115,17 @@ def check_policy(rel, text, csp, failures):
             for p in pins - seen:
                 failures.append("%s: stale %s-src pin %s (no matching inline block)" % (rel, kind, p))
     style_src = directive(csp, "style-src") or []
-    if "'unsafe-inline'" not in style_src and re.search(r'\sstyle="', text):
-        failures.append("%s: style= attribute present but style-src has no 'unsafe-inline'" % rel)
+    if "'unsafe-inline'" not in style_src:
+        # A6: with 'unsafe-hashes', every style="" value (entity-decoded, as the browser hashes it)
+        # must be pinned in style-src. Without it, no style="" attribute is allowed at all.
+        pins = {x.strip("'") for x in style_src if x.strip("'").startswith("sha256-")}
+        for val in STYLE_ATTR_RE.findall(text):
+            v = html.unescape(val[0] if val[0] else val[1])
+            if "'unsafe-hashes'" not in style_src:
+                failures.append("%s: style= attribute present but style-src has no 'unsafe-inline' or 'unsafe-hashes'" % rel)
+                break
+            if h(v) not in pins:
+                failures.append("%s: style attribute %s not in style-src" % (rel, h(v)))
 
 
 if __name__ == "__main__":
