@@ -8,7 +8,7 @@ permalink: /llms.txt
 
 ## Services
 
-Two practices, each on one page. Every engagement starts when you Book a Free Strategy Call with Anthony (Notion clients first answer a two-minute intake at https://www.anthonytoday.com/start/) or send a message via https://www.anthonytoday.com/contact/, followed by a written scope and a fixed price.
+Two practices, each on one page. Every engagement starts with the two-minute Notion intake form at https://www.anthonytoday.com/start/ (Notion clients) or a message via https://www.anthonytoday.com/contact/, followed by a written scope and a fixed price.
 
 - [Cybersecurity and GRC](https://www.anthonytoday.com/cyber/): security program build on NIST CSF or ISO 27001, audit and regulatory readiness, risk assessment and board reporting, policies and controls, third-party and AI governance, and fractional CISO leadership on retainer. Financial-sector and regulated organizations in the Gulf, Europe and the US.
 - [Notion Consulting](https://www.anthonytoday.com/notion/): workspace build, workflows and automation, access and governance, workspace audit, 1:1 expert session, and optional ongoing support. One senior operator designs, builds, documents and trains the team. Fixed price per build, written scope, no change orders.
