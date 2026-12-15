@@ -1167,22 +1167,6 @@
     "setup_session": "Setup Session",
     "session": "Setup Session"
   },
-  "offers": {
-    "fixlist": {
-      "name": "Fix List",
-      "price": "$39",
-      "link": "https://cal.com/anthonytoday/qualification"
-    },
-    "hardening": {
-      "name": "14-Day Foundation",
-      "link": "https://cal.com/anthonytoday/qualification"
-    },
-    "caas": {
-      "name": "Notion Consulting as a Service",
-      "price": "$990/mo",
-      "link": "https://cal.com/anthonytoday/qualification"
-    }
-  },
   "quick_wins": [
     {
       "id": "public_pages",

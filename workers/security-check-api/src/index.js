@@ -631,7 +631,7 @@ function orphanPayload(env, rec) {
     ...(rec.candidates ? ["Matching results: " + rec.candidates.join(", ")] : []), "At: " + rec.at,
   ];
   const suffix = delivered ? "delivered latest, please check" : rec.reason === "multiple_matches" ? "multiple matches, not delivered" : "no match, not delivered";
-  return { from: env.MAIL_FROM, to: [env.INTERNAL_NOTIFY_TO || "admin@anthonytoday.com"], subject: "[ORPHAN $39] " + suffix + " " + rec.session.slice(0, 20), text: lines.join("\n") + "\n",
+  return { from: env.MAIL_FROM, to: [env.INTERNAL_NOTIFY_TO || "admin@anthonytoday.com"], subject: "[ORPHAN Fix List] " + suffix + " " + rec.session.slice(0, 20), text: lines.join("\n") + "\n",
     tags: [{ name: "flow", value: "security_check_internal" }, { name: "owner", value: "website_ops" }] };
 }
 async function runFixlistPipeline(env, sub, s, dry) {

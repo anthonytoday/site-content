@@ -16,10 +16,6 @@ export const COPY = {
   },
   // Item C (PM): the gaps sentence per page; left out with the biggest-difference sentence when there are no risks.
   gaps: { free: "{risks} leave gaps.", fixlist: "{risks} {exposure}." },
-  // Item 11 (L0_CEO): the cancel line only on the monthly line. Annual removed 19 Oct 2026 (no live annual link).
-  monthly_cancel: "Cancel any month, 30-day refund.",
-  // Fractional Notion Admin price (Anthony, 26 Oct 2026, 8:28 am UAE): $990/month standard, launch offer $490/month x 3 months if started by 30 Nov 2026.
-  fna_price: "$990/month. Launch offer: $490/month for your first 3 months if you start by 30 Nov 2026, then $990/month.",
 };
 export const REWRITES = [
   ["Score {{overall_score}} / 100. Your level comes from your weakest areas, not the average.", COPY.level_note],
@@ -28,15 +24,18 @@ export const REWRITES = [
   ["): {{strength_summary}}, but {{top_risks_summary}} {{exposure_summary}}. ", "). {{good_shape_sentence}}{{gaps_sentence}}"],
   ["). {{good_shape_sentence}}{{top_risks_summary_cap}} leave gaps. ", "). {{good_shape_sentence}}{{gaps_sentence}}"],
   ["). {{good_shape_sentence}}{{top_risks_summary_cap}} {{exposure_summary}}. ", "). {{good_shape_sentence}}{{gaps_sentence}}"],
-  // Older template wordings of the FNA price line -> the current price line (longest match first, so the cancel line is not doubled).
-  ["$490/mo founding rate for the first 5 clients, then $990/mo. Cancel any time. ", COPY.fna_price + " " + COPY.monthly_cancel + " "],
-  ["$347/mo founding rate for the first 5 clients, then $490/mo. ", COPY.fna_price + " " + COPY.monthly_cancel + " "],
-  ["$490/mo founding rate for the first 5 clients, then $990/mo. ", COPY.fna_price + " " + COPY.monthly_cancel + " "],
 ];
 // Link swaps (exact URL, or the same URL with a query string), applied to template links before tokens are filled.
-// 27 Nov 2026 (Anthony): every paid offer behind a Stripe Payment Link is archived, so any Stripe link still in a live
-// Notion template (Fix List, Fix Session, Foundation, Consulting as a Service, FNA) goes to the free booking call.
-export const BOOKING_URL = "https://cal.com/anthonytoday/qualification";
+// 27 Nov 2026 (Anthony): every paid offer behind a Stripe Payment Link is archived. 15 Dec 2026 (Chief of Staff): any Stripe
+// link still in a live Notion template goes to the contact page, not to a call booking.
+export const BOOKING_URL = "https://www.anthonytoday.com/contact/";
+// Archived offer sections (Fix List upsell, Fix Session and Foundation options, Consulting as a Service). A heading that
+// starts with one of these is dropped with everything after it, up to the next kept heading or the self-check note,
+// in the live template and the repo snapshot alike. One contact line takes the place of the first dropped section.
+export const OFFER_HEADINGS = [/^What the Fix List Adds/, /^Choose Your Next Step/, /^Keep It Fixed/];
+export const OFFER_END = /^(Self-check based on your answers|Appendix)/;
+export const OFFER_LINES = /14-Day Foundation|Security Fix Session|Consulting as a Service|Founding Rate/;
+export const CONTACT_LINE = { lead: "Questions about your result? ", link: "Send me a message", url: "https://www.anthonytoday.com/contact/" };
 const STRIPE_LINK = /^https:\/\/buy\.stripe\.com\//;
 export const LINK_REWRITES = [];
 export function rewriteUrl(u) {

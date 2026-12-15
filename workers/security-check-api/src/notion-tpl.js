@@ -2,7 +2,7 @@
 // reads the template's blocks through the API, applies {{tokens}} and {{#if}} blocks, writes a new page.
 // The Notion API cannot duplicate a page or a database, so the page is rebuilt block by block and the
 // action database is re-created with the template's schema (views cannot be created through the API: gap).
-import { REWRITES, rewriteUrl } from "./copy.js";
+import { REWRITES, rewriteUrl, OFFER_HEADINGS, OFFER_END, OFFER_LINES, CONTACT_LINE } from "./copy.js";
 // Approved wording and link swaps (copy.js), run by run, before tokens are filled.
 const rewriteLink = (x) => { const u = x.href || x.text?.link?.url || null; const v = rewriteUrl(u); return v === u ? x : { ...x, ...(x.href ? { href: v } : {}), ...(x.text ? { text: { ...x.text, link: { ...(x.text.link || {}), url: v } } } : {}) }; };
 const rewrite = (rt) => (rt || []).map((x0) => { const x = rewriteLink(x0); let c = x.plain_text ?? x.text?.content ?? ""; const o = c; for (const [a, b] of REWRITES) if (!c.includes(b)) c = c.split(a).join(b); return c === o ? x : { ...x, plain_text: c, text: { ...(x.text || {}), content: c } }; });
@@ -32,7 +32,7 @@ const WA = "https://wa.me/33695845150", MAILTO = "mailto:admin@anthonytoday.com"
 // Link URLs can carry tokens too ({{result_id}}, {{stripe_link}}); every Stripe Payment Link gets client_reference_id = result id.
 export function fillUrl(url, T) {
   if (!url) return url;
-  url = rewriteUrl(url); // every link, table cells included, goes through the link swap (archived Stripe links -> booking call)
+  url = rewriteUrl(url); // every link, table cells included, goes through the link swap (archived Stripe links -> contact page)
   if (/\{\{stripe_link\}\}|%7B%7Bstripe_link%7D%7D/.test(url)) return T.stripe_link;
   url = url.replace(/(?:\{\{|%7B%7B)(\w+)(?:\}\}|%7D%7D)/g, (m, k) => (k in T && typeof T[k] !== "object" ? encodeURIComponent(String(T[k])) : ""));
   if (/^https:\/\/buy\.stripe\.com\//.test(url) && T.result_id && !/[?&]client_reference_id=/.test(url)) url += (url.includes("?") ? "&" : "?") + "client_reference_id=" + encodeURIComponent(T.result_id);
@@ -96,6 +96,15 @@ export function transform(blocks, T, ctx = {}) {
     const b = blocks[i];
     const k = b.type, v = b[k] || {};
     const text = plain(v.rich_text).trim();
+    // Archived paid offers (copy.js): drop each offer section; one contact line stands in for the first one.
+    const offerHead = /^heading_/.test(k) && OFFER_HEADINGS.some((r) => r.test(text));
+    if (ctx.offerSkip) { if (offerHead || !(OFFER_END.test(text) || /^heading_/.test(k))) continue; ctx.offerSkip = false; }
+    if (offerHead) {
+      ctx.offerSkip = true;
+      if (!ctx.contactDone) { ctx.contactDone = true; out.push({ type: "paragraph", paragraph: { rich_text: [txt(CONTACT_LINE.lead), txt(CONTACT_LINE.link, { url: CONTACT_LINE.url })] } }); }
+      continue;
+    }
+    if (k === "paragraph" && OFFER_LINES.test(text)) continue;
     const mIf = text.match(/^\{\{#if (\w+)\}\}$/);
     if (mIf) { skip.push(!truthy(T[mIf[1]])); continue; }
     if (text === "{{/if}}") { skip.pop(); continue; }

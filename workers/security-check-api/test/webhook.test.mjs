@@ -25,7 +25,7 @@ await t("legacy plaintext email: key still matches (pre-deploy results)", async 
   const r = await post(env, session());
   assert.equal(r.j.resultId, RID);
 });
-await t("no match -> orphan record + '[ORPHAN $39]' Resend alert to admin@ only, no Command Center event, 200", async () => {
+await t("no match -> orphan record + '[ORPHAN Fix List]' Resend alert to admin@ only, no Command Center event, 200", async () => {
   calls.length = 0;
   const env = baseEnv({ DRY_RUN: "0", LIVE_FOR: "all", RESEND_API_KEY: "re_test_only", CC_INGEST_URL: "https://cc.example/ingest", CC_INGEST_TOKEN: "x" });
   const s = session({ client_reference_id: "scfb1_102_abcdabcdabca_a91e751b", customer_details: { email: "nobody@example.com" } });
@@ -34,7 +34,7 @@ await t("no match -> orphan record + '[ORPHAN $39]' Resend alert to admin@ only,
   const mails = calls.filter((c) => c.url === "https://api.resend.com/emails"); assert.equal(mails.length, 1, "exactly one alert");
   const p = JSON.parse(mails[0].body);
   assert.deepEqual(p.to, ["admin@anthonytoday.com"]);
-  assert.ok(p.subject.startsWith("[ORPHAN $39] no match, not delivered")); assert.match(p.text, /scfb1_102_abcdabcdabca_a91e751b/); assert.ok(p.text.includes(s.id));
+  assert.ok(p.subject.startsWith("[ORPHAN Fix List] no match, not delivered")); assert.match(p.text, /scfb1_102_abcdabcdabca_a91e751b/); assert.ok(p.text.includes(s.id));
   assert.ok(!calls.some((c) => c.url.startsWith("https://cc.example")), "no Command Center orphan event");
   const rec = JSON.parse(env.SC.m.get("orphan:" + s.id)); assert.ok(rec.alert.alert.resendId); assert.equal(rec.reason, "no_match");
   assert.ok(!calls.some((c) => /@|%40/.test(c.url)), "no email in any URL");
@@ -54,22 +54,22 @@ await t("Resend failure on the alert does not crash the webhook", async () => {
   try { const r = await post(env, session({ customer_details: { email: "nobody@example.com" } })); assert.equal(r.status, 200); assert.equal(r.j.orphan, true); } finally { globalThis.fetch = orig; }
 });
 const MULTI_ENV = { DRY_RUN: "0", LIVE_FOR: "none", TEST_SEND_ALLOWLIST: "", RESEND_API_KEY: "re_test_only", CC_INGEST_URL: "https://cc.example/ingest", CC_INGEST_TOKEN: "x" };
-await t("multiple matches (retaken check), default policy -> latest result delivered + '[ORPHAN $39] delivered latest, please check' to admin@", async () => {
+await t("multiple matches (retaken check), default policy -> latest result delivered + '[ORPHAN Fix List] delivered latest, please check' to admin@", async () => {
   const env = baseEnv(MULTI_ENV);
   const first = await seed(env, "twice@example.com"); await new Promise((r) => setTimeout(r, 5)); const latest = await seed(env, "twice@example.com");
   calls.length = 0;
   const s = session({ customer_details: { email: "twice@example.com" } });
   const r = await post(env, s);
   assert.equal(r.status, 200); assert.notEqual(r.j.orphan, true); assert.equal(r.j.resultId, latest); assert.notEqual(latest, first);
-  const alerts = calls.filter((c) => c.url === "https://api.resend.com/emails").map((c) => JSON.parse(c.body)).filter((p) => p.subject.startsWith("[ORPHAN $39]"));
+  const alerts = calls.filter((c) => c.url === "https://api.resend.com/emails").map((c) => JSON.parse(c.body)).filter((p) => p.subject.startsWith("[ORPHAN Fix List]"));
   assert.equal(alerts.length, 1); assert.deepEqual(alerts[0].to, ["admin@anthonytoday.com"]);
-  assert.ok(alerts[0].subject.startsWith("[ORPHAN $39] delivered latest, please check"), alerts[0].subject); assert.ok(alerts[0].text.includes(latest));
+  assert.ok(alerts[0].subject.startsWith("[ORPHAN Fix List] delivered latest, please check"), alerts[0].subject); assert.ok(alerts[0].text.includes(latest));
   assert.equal(JSON.parse(env.SC.m.get("orphan:" + s.id)).reason, "multiple_matches_delivered_latest");
   assert.equal(JSON.parse(env.SC.m.get("sub:" + latest)).matched_by, "checkout_email_latest_of_2");
   assert.ok(!calls.some((c) => c.url.startsWith("https://cc.example") && /orphan_payment/.test(c.body)), "no orphan CC event");
   assert.ok(!calls.some((c) => /notion/i.test(c.url)));
 });
-await t("multiple matches, MULTI_MATCH_POLICY=alert_only -> nothing delivered, '[ORPHAN $39] multiple matches' alert", async () => {
+await t("multiple matches, MULTI_MATCH_POLICY=alert_only -> nothing delivered, '[ORPHAN Fix List] multiple matches' alert", async () => {
   const env = baseEnv({ ...MULTI_ENV, MULTI_MATCH_POLICY: "alert_only" });
   await seed(env, "twice@example.com"); await seed(env, "twice@example.com");
   calls.length = 0;
@@ -78,7 +78,7 @@ await t("multiple matches, MULTI_MATCH_POLICY=alert_only -> nothing delivered, '
   assert.equal(r.j.orphan, true); assert.equal(r.j.resultId, undefined);
   assert.equal(JSON.parse(env.SC.m.get("orphan:" + s.id)).reason, "multiple_matches");
   const mails = calls.filter((c) => c.url === "https://api.resend.com/emails").map((c) => JSON.parse(c.body));
-  assert.equal(mails.length, 1, "only the admin alert"); assert.ok(mails[0].subject.startsWith("[ORPHAN $39] multiple matches, not delivered")); assert.deepEqual(mails[0].to, ["admin@anthonytoday.com"]);
+  assert.equal(mails.length, 1, "only the admin alert"); assert.ok(mails[0].subject.startsWith("[ORPHAN Fix List] multiple matches, not delivered")); assert.deepEqual(mails[0].to, ["admin@anthonytoday.com"]);
 });
 await t("multiple matches (hashed and legacy keys point at different results) -> the newer one is delivered, alert sent", async () => {
   const env = baseEnv(); const a = await seed(env, "split@example.com");
