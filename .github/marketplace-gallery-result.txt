@@ -1,1 +1,1 @@
-run_utc=2026-12-18T10:07:51Z listings_mine=78 new=1 already_present=445 failed=0 thumbs=0
+run_utc=2026-12-19T09:43:34Z listings_mine=78 new=0 already_present=446 failed=0 thumbs=0
