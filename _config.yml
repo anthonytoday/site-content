@@ -21,6 +21,8 @@ exclude:
   - "**/README.md"
   # CSP header artefact for Cloudflare paste (0061); never serve publicly.
   - security/
+  # Archived pages (20 Dec 2026): kept for reuse, never built or served. Move a page back out to republish it.
+  - _archive/
 
 # Cloudflare Web Analytics beacon: token and the explicit page include list live
 # in _data/cf_analytics.yml (patch 0042). Zone auto-injection is OFF.
