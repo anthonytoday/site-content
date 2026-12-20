@@ -1,0 +1,36 @@
+name: One-off fetch employer logos
+# One-off (20 Dec 2026): downloads the official employer logos for /profile/ into
+# assets/logos/employers/, then deletes itself in the same commit. Runs on this branch only.
+on:
+  push:
+    branches: [chore/fetch-employer-logos]
+    paths: [.github/workflows/fetch-employer-logos.yml]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download
+        run: |
+          set -euo pipefail
+          mkdir -p assets/logos/employers
+          fetch() { curl -fsSL --retry 3 -A "anthonytoday-site-bot/1.0 (info@anthonytoday.com)" -o "assets/logos/employers/$1" "$2"; head -c 200 "assets/logos/employers/$1" | grep -qi "<svg\|<?xml" || { echo "not an svg: $1"; exit 1; }; }
+          fetch ey.svg "https://upload.wikimedia.org/wikipedia/commons/3/34/EY_logo_2019.svg"
+          fetch credit-suisse.svg "https://upload.wikimedia.org/wikipedia/commons/3/31/Credit_Suisse_Logo.svg"
+          fetch accenture.svg "https://upload.wikimedia.org/wikipedia/commons/1/1c/Accenture_logo.svg"
+          fetch cgi.svg "https://upload.wikimedia.org/wikipedia/commons/3/32/CGI_logo.svg"
+          fetch siemens.svg "https://upload.wikimedia.org/wikipedia/commons/5/5f/Siemens-logo.svg"
+          fetch orange.svg "https://upload.wikimedia.org/wikipedia/commons/c/c8/Orange_logo.svg"
+          fetch sogeti.svg "https://upload.wikimedia.org/wikipedia/commons/7/75/Sogeti-logo-2018.svg"
+          fetch intertrust.svg "https://upload.wikimedia.org/wikipedia/en/6/6b/Intertrust_Group_logo.svg"
+          fetch alter-domus.svg "https://alterdomus.com/wp-content/uploads/2023/08/Logo.svg"
+          ls -la assets/logos/employers
+      - name: Commit and remove this workflow
+        run: |
+          git rm -q .github/workflows/fetch-employer-logos.yml
+          git add assets/logos/employers
+          git -c user.name="github-actions[bot]" -c user.email="41898+github-actions[bot]@users.noreply.github.com" commit -m "Add official employer logos for /profile/ (one-off fetch, workflow removed)"
+          git push
