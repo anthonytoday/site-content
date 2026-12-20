@@ -6,7 +6,6 @@ User-agent: *
 Allow: /
 
 # Assistants and answer engines are welcome to read and cite this site.
-# A plain-language index of the site lives at /llms.txt
 User-agent: GPTBot
 Allow: /
 
