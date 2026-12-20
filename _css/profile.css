@@ -130,3 +130,5 @@
 @media(max-width:600px){.pf .facts .l{white-space:normal;font-size:13px}}
 .pf .hero-me .pf-meta{margin-top:16px}
 .pf .sec .lead{max-width:none}
+.pf .pf-facts2{grid-template-columns:repeat(2,minmax(0,240px));gap:20px 48px}
+.pf .pf-experience-h{margin-bottom:28px}
