@@ -1,0 +1,32 @@
+name: One-off fetch certification badges
+# One-off (20 Dec 2026): public certification badge images that the certifying bodies publish on their
+# Credly organization pages (PMI, CompTIA, CSA, The Open Group, PeopleCert), for /profile/. Deletes itself.
+on:
+  push:
+    branches: [fix/profile-isaca-marks]
+    paths: [.github/workflows/fetch-cert-badges.yml]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download
+        run: |
+          mkdir -p assets/logos/certs
+          get() { curl -fsSL --retry 3 -A "anthonytoday-site-bot/1.0 (info@anthonytoday.com)" -o "assets/logos/certs/$1.png" "https://images.credly.com/size/160x160/images/$2" || echo "FAILED $1"; }
+          get pmi-pmp 731e7ef4-9b0c-4d7b-ab65-23cc699c0aa3/blob
+          get comptia-securityx 5343b652-c9a0-418e-bfaf-7ed5a2ddd0c4/blob
+          get csa-ccsk 4fc06d5a-6e61-4356-8246-682216982327/CCSK-v3-Credly-badge.png
+          get opengroup-togaf9 24c75efb-9a99-47f7-ab6d-fcd359534c1e/badge-togaf9-certified.png
+          get axelos-itil-foundation 6c9b2a4b-91d5-4093-919a-7eb81cfe74ba/ITIL_Foundation.png
+          get axelos-prince2-practitioner bfe8b5f5-4bf6-4fa0-9e81-50e637dd1b8f/image.png
+          ls -la assets/logos/certs
+      - name: Commit and remove this workflow
+        run: |
+          git rm -q .github/workflows/fetch-cert-badges.yml
+          git add assets/logos
+          git -c user.name="github-actions[bot]" -c user.email="41898+github-actions[bot]@users.noreply.github.com" commit -m "Add certification badges for /profile/ (one-off fetch, workflow removed)"
+          git push
